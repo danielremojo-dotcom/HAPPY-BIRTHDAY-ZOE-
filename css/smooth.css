@@ -1,0 +1,68 @@
+/* =====================================================================
+   SMOOTH — keeps every effect, removes the hitches.
+   Rules of thumb used here:
+   · animate only transform / opacity (GPU), never layout properties
+   · give animating chapters their own compositor layer, then release it
+   · pause *redundant* main-thread work for the ~1s a chapter swap takes
+   ===================================================================== */
+
+/* ---------- chapter transitions ---------- */
+/* step 1: the incoming chapter is mounted invisibly (see js/pager.js) */
+#site section.pg-pre{display:block!important;opacity:0;pointer-events:none;z-index:0;animation:none!important}
+/* step 2: transform + opacity only, on their own layers; layer is released once settled */
+#site section.pg-pre,
+#site section.pg-on:not(.pg-settled),
+#site section.pg-out{will-change:transform,opacity;backface-visibility:hidden}
+#site section.pg-on{animation-timing-function:cubic-bezier(.22,.8,.2,1)}
+#site section.pg-out{animation-timing-function:cubic-bezier(.4,0,.8,.4)}
+/* scrolling inside a chapter never chains into the page, and stays buttery on touch */
+#site section{overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#b98cff55 transparent}
+
+/* ---------- soften background work while chapters swap ---------- */
+/* the blur is barely visible on these dark bars, so swap it for a slightly deeper tint for a moment
+   (re-blurring whatever moves underneath is the single most expensive thing on this page) */
+body.pg-busy #nav{backdrop-filter:none;-webkit-backdrop-filter:none;background:#10061ff2}
+body.pg-busy #mBtn{backdrop-filter:none;-webkit-backdrop-filter:none;background:#10061ff0}
+body.pg-busy #mPanel{backdrop-filter:none;-webkit-backdrop-filter:none;background:#10061ff2}
+/* swooshes redraw a full-screen SVG on the main thread every frame: let them hold still for a beat */
+body.pg-busy #bg .sw{animation-play-state:paused}
+
+/* the nav + music dock live on their own layers so they never repaint with the page */
+#nav,#music,#pager,#progress{transform:translateZ(0)}
+#nav{contain:layout paint}
+
+/* ---------- cursor ring: scale instead of resizing (no layout) ---------- */
+#ring{transition:scale .28s cubic-bezier(.2,.9,.3,1.2),background .25s,opacity .3s}
+#ring.big{width:34px;height:34px;margin:-17px;scale:1.76}
+
+/* ---------- transitions that used to animate *every* property ---------- */
+.env, #mailbox .env, #innerbox .env{transition-property:translate,transform,box-shadow,rotate,scale,opacity,filter}
+.env, #mailbox .env, #innerbox .env{transition-duration:.35s;transition-timing-function:cubic-bezier(.2,.9,.3,1.1)}
+.pol,.gallery .pol{transition-property:transform,box-shadow,opacity,rotate,translate,scale}
+.bal{transition-property:transform,box-shadow,opacity,scale,translate}
+#nav a{transition-property:border-color,box-shadow,background-color,color,opacity}
+.dot{transition-property:background-color,border-color,transform,box-shadow,opacity}
+#viewer .thumbs img{transition-property:opacity,transform,border-color}
+
+/* ---------- 3D flips, modals, buttons ---------- */
+.flip .fi{will-change:transform;transition-timing-function:cubic-bezier(.3,.7,.2,1)}
+.flip .face{backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.overlay{animation-timing-function:cubic-bezier(.2,.8,.2,1)}
+.overlay>*{will-change:transform,opacity}
+.letter,.note{animation-timing-function:cubic-bezier(.2,.8,.2,1);animation-fill-mode:both}
+.btn,.more,.mrow button{transition-timing-function:cubic-bezier(.2,.9,.3,1.15)}
+.btn::before{will-change:clip-path}
+
+/* one keyframe set for press feedback is already in buttons.js (ripple); keep it on its own layer */
+.rip{will-change:transform,opacity}
+
+/* images fade in instead of popping when they finish decoding */
+img{image-rendering:auto}
+.gallery .pol .ph img,#vImg{backface-visibility:hidden}
+
+@media(prefers-reduced-motion:reduce){
+  #site section.pg-pre,#site section.pg-on,#site section.pg-out{will-change:auto}
+}
+
+/* hidden tab: freeze decorative CSS animations so nothing "catches up" on return */
+html.tab-hidden *,html.tab-hidden *::before,html.tab-hidden *::after{animation-play-state:paused!important}
